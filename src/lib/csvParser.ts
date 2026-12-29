@@ -81,16 +81,260 @@ const KNOWN_CITIES = [
 ].sort((a, b) => b.length - a.length);
 
 const PROVINCE_BY_CP_PREFIX: Record<string, string> = {
+  '01': 'Álava',
+  '02': 'Albacete',
   '03': 'Alicante',
-  '12': 'Castellón',
-  '46': 'Valencia',
-  '28': 'Madrid',
+  '04': 'Almería',
+  '05': 'Ávila',
+  '06': 'Badajoz',
+  '07': 'Islas Baleares',
   '08': 'Barcelona',
-  '41': 'Sevilla',
+  '09': 'Burgos',
+  '10': 'Cáceres',
+  '11': 'Cádiz',
+  '12': 'Castellón',
+  '13': 'Ciudad Real',
+  '14': 'Córdoba',
+  '15': 'A Coruña',
+  '16': 'Cuenca',
+  '17': 'Girona',
+  '18': 'Granada',
+  '19': 'Guadalajara',
+  '20': 'Gipuzkoa',
+  '21': 'Huelva',
+  '22': 'Huesca',
+  '23': 'Jaén',
+  '24': 'León',
+  '25': 'Lleida',
+  '26': 'La Rioja',
+  '27': 'Lugo',
+  '28': 'Madrid',
   '29': 'Málaga',
   '30': 'Murcia',
+  '31': 'Navarra',
+  '32': 'Ourense',
+  '33': 'Asturias',
+  '34': 'Palencia',
+  '35': 'Las Palmas',
+  '36': 'Pontevedra',
+  '37': 'Salamanca',
+  '38': 'Santa Cruz de Tenerife',
+  '39': 'Cantabria',
+  '40': 'Segovia',
+  '41': 'Sevilla',
+  '42': 'Soria',
+  '43': 'Tarragona',
+  '44': 'Teruel',
+  '45': 'Toledo',
+  '46': 'Valencia',
+  '47': 'Valladolid',
+  '48': 'Bizkaia',
+  '49': 'Zamora',
   '50': 'Zaragoza',
 };
+
+const NON_VALENCIA_CITY_KEYS = new Set<string>([
+  'madrid',
+  'collado villalba',
+  'getafe',
+  'mostoles',
+  'alcorcon',
+  'fuenlabrada',
+  'leganes',
+  'alcobendas',
+  'pozuelo',
+  'pozuelo de alarcon',
+  'las rozas',
+  'majadahonda',
+  'alcala de henares',
+  'torrejon de ardoz',
+  'parla',
+  'rivas vaciamadrid',
+  'vigo',
+  'pontevedra',
+  'marin',
+  'redondela',
+  'ponteareas',
+  'a estrada',
+  'sanxenxo',
+  'tui',
+  'crecente',
+  'vilagarcia de arousa',
+  'vilagarcia',
+  'grove',
+  'o grove',
+  'cangas',
+  'moana',
+  'nigran',
+  'baiona',
+  'porrino',
+  'o porrino',
+  'bueu',
+  'cambados',
+  'poio',
+  'a coruna',
+  'coruna',
+  'lugo',
+  'ourense',
+  'santiago de compostela',
+  'barcelona',
+  'alicante',
+  'elche',
+  'benidorm',
+  'denia',
+  'javea',
+  'xabia',
+  'calpe',
+  'altea',
+  'torrevieja',
+  'castellon',
+  'castello de la plana',
+  'vila real',
+  'borriana',
+  'burriana',
+  'benicassim',
+  'peniscola',
+  'sevilla',
+  'malaga',
+  'murcia',
+  'zaragoza',
+  'bilbao',
+  'valencia de alcantara',
+  'valencia de don juan',
+  'valencia del mombuey',
+]);
+
+const NON_VALENCIA_URL_PATTERN =
+  /\/(vigo|pontevedra(?:-capital)?|marin|sanxenxo|tui|redondela|ponteareas|a[-_]estrada|crecente|vilagarcia(?:-de-arousa)?|o[-_]grove|grove|madrid|collado[-_]villalba|getafe|mostoles|alcorcon|fuenlabrada|leganes|barcelona|alicante|castellon|sevilla|malaga|murcia|zaragoza|a[-_]coruna|lugo|ourense|gijon|oviedo|granada|cordoba|cadiz|toledo|tarragona|girona|lleida|bilbao|palma|mallorca|ibiza|tenerife|las[-_]palmas)(?:[/_-]|$)/;
+
+function normalizeLocationToken(raw: string): string {
+  return (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^area de\s+/, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Strictly checks whether a listing belongs to the province of Valencia,
+ * inspecting province, city, neighborhood, URL slug, postal codes, and raw text
+ * so non-Valencia listings (e.g. Madrid, Vigo, Pontevedra) never skew average prices.
+ */
+export function isValenciaProvinceListing(
+  listing: Pick<
+    PropertyListing,
+    'province' | 'city' | 'neighborhood' | 'street' | 'listingUrl'
+  >,
+  extraText = ''
+): boolean {
+  const provKey = normalizeLocationToken(listing.province || '');
+  if (provKey && provKey !== 'valencia') {
+    return false;
+  }
+
+  const cityKey = normalizeLocationToken(listing.city || '');
+  if (cityKey && NON_VALENCIA_CITY_KEYS.has(cityKey)) {
+    return false;
+  }
+
+  const nbKey = normalizeLocationToken(listing.neighborhood || '');
+  if (nbKey) {
+    if (NON_VALENCIA_CITY_KEYS.has(nbKey)) return false;
+    for (const prefix of [
+      'vigo ',
+      'pontevedra ',
+      'ponteareas ',
+      'a estrada ',
+      'sanxenxo ',
+      'collado villalba ',
+      'marin ',
+      'redondela ',
+      'crecente ',
+      'vilagarcia ',
+      'o grove ',
+    ]) {
+      if (nbKey.startsWith(prefix)) return false;
+    }
+  }
+
+  // Check URL slug for non-Valencia cities or embedded non-46 postal codes (e.g., echegaray36002)
+  const urlLower = (listing.listingUrl || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (urlLower) {
+    if (NON_VALENCIA_URL_PATTERN.test(urlLower)) return false;
+    if (/\/piso-[a-z_]*(?:vigo|pontevedra|ponteareas|a_estrada|sanxenxo|tui|redondela|crecente|vilagarcia|o_grove|collado_villalba)/.test(urlLower)) {
+      return false;
+    }
+    const urlCpMatch = urlLower.match(/[a-z_](\d{5})(?:[-_/]|$)/);
+    if (urlCpMatch && !urlCpMatch[1].startsWith('46')) {
+      return false;
+    }
+  }
+
+  // Check raw text (e.g. rawZone column) for an explicit 5-digit Spanish postal code outside 46xxx
+  if (extraText) {
+    const extraClean = extraText.trim();
+    const cpMatch = extraClean.match(/\b(\d{5})\s*$/);
+    if (cpMatch && !cpMatch[1].startsWith('46')) {
+      return false;
+    }
+    const extraNorm = normalizeLocationToken(extraClean);
+    for (const token of ['collado villalba', 'pontevedra', 'ponteareas', 'a estrada', 'sanxenxo', 'redondela', 'vilagarcia de arousa', 'crecente']) {
+      if (extraNorm.includes(token)) return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Extracts street name and optional portal/house number from CALLE Y ESPACIOS line0,
+ * cleanly splitting glued `<portal><areaSqm>` digits (e.g. "calle d'Enric Navarro, 2465 m²").
+ */
+export function extractStreetAndNumber(
+  line0: string,
+  areaSqm: number
+): { street: string; streetNumber?: string } {
+  const cleanLine = (line0 || '').trim();
+  if (!cleanLine || cleanLine.startsWith('—')) {
+    return { street: '' };
+  }
+
+  const m = cleanLine.match(/^(.+?),\s*(\d+)(.*)$/);
+  if (!m) {
+    return {
+      street: cleanLine
+        .replace(/\d+\s*m².*$/, '')
+        .replace(/\d+\s*hab\..*$/, '')
+        .trim(),
+    };
+  }
+
+  const street = m[1].trim();
+  const digits = m[2];
+  const rest = (m[3] || '').trimStart();
+
+  let streetNumber: string | undefined;
+  if (/^m²/i.test(rest) || /^m2/i.test(rest)) {
+    if (areaSqm > 0) {
+      const areaStr = String(areaSqm);
+      if (digits.endsWith(areaStr) && digits.length > areaStr.length) {
+        const candidate = digits.slice(0, digits.length - areaStr.length);
+        if (/^[1-9]\d{0,2}$/.test(candidate)) {
+          streetNumber = candidate;
+        }
+      }
+    }
+  } else if (/^[1-9]\d{0,2}$/.test(digits)) {
+    streetNumber = digits;
+  }
+
+  return streetNumber ? { street, streetNumber } : { street };
+}
 
 export function normalizeCsvSourceUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
@@ -779,9 +1023,8 @@ export function parseRastreaPisosCsv(
 
     const inmuebleCol = r[2] || '';
     const type = detectType(inmuebleCol);
-    const { neighborhood, city, province } = splitZone(
-      (r[3] || '').replace(/\n/g, ' ').trim()
-    );
+    const rawZone = (r[3] || '').replace(/\n/g, ' ').trim();
+    const { neighborhood, city, province } = splitZone(rawZone);
 
     const priceCol = r[4] || '';
     const priceMatch = priceCol.match(/(\d[\d.]*)\s*€/);
@@ -814,17 +1057,6 @@ export function parseRastreaPisosCsv(
     const bm = line0.match(/(\d+)\s*bañ/i);
     const bathrooms = bm ? parseInt(bm[1], 10) : 1;
 
-    let street = '';
-    if (!line0.startsWith('—')) {
-      const m = line0.match(/^(.+),\s*\d+/);
-      street = m
-        ? m[1].trim()
-        : line0
-            .replace(/\d+\s*m².*$/, '')
-            .replace(/\d+\s*hab\..*$/, '')
-            .trim();
-    }
-
     let areaSqm = 0;
     const dashSqm = line0.match(/^—\s*(\d+)\s*m²/);
     const commaSqm = line0.match(/,\s*(\d+)\s*m²/);
@@ -834,6 +1066,8 @@ export function parseRastreaPisosCsv(
     } else if (commaSqm) {
       areaSqm = estimateArea(commaSqm[1], price, pps, rooms);
     }
+
+    const { street, streetNumber } = extractStreetAndNumber(line0, areaSqm);
 
     const featuresLower = featuresLine.toLowerCase();
     const hasElevator =
@@ -912,6 +1146,21 @@ export function parseRastreaPisosCsv(
         ? (r[refColIdx] || '').trim()
         : undefined;
 
+    if (
+      !isValenciaProvinceListing(
+        {
+          province,
+          city,
+          neighborhood,
+          street,
+          listingUrl,
+        },
+        rawZone
+      )
+    ) {
+      continue;
+    }
+
     parsed.push({
       id,
       reference,
@@ -943,6 +1192,7 @@ export function parseRastreaPisosCsv(
       phoneFull,
       ...(secondaryPhone ? { secondaryPhone } : {}),
       street,
+      ...(streetNumber ? { streetNumber } : {}),
       advertiserName,
       description,
       ...(listingUrl ? { listingUrl } : {}),

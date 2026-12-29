@@ -29,6 +29,7 @@ import {
 import { PROPERTY_LISTINGS } from './data/listings';
 import {
   buildListingFingerprint,
+  isValenciaProvinceListing,
   mergeSyncedListings,
   normalizePhoneDigits,
   parseRastreaPisosCsv,
@@ -114,7 +115,9 @@ import {
   FilterSidebar,
 } from './components/FilterSidebar';
 import { ListingCard } from './components/ListingCard';
+import { ListingMiniMapModal } from './components/ListingMiniMapModal';
 import { ListingsMapView } from './components/ListingsMapView';
+import { MapListingModal } from './components/MapListingModal';
 import { ContactModal } from './components/ContactModal';
 import { DescriptionModal } from './components/DescriptionModal';
 import { WhatsAppModal } from './components/WhatsAppModal';
@@ -471,6 +474,8 @@ export default function App() {
   const [visibleCount, setVisibleCount] = useState(30);
   const [catalogDisplayMode, setCatalogDisplayMode] = useState<'list' | 'map'>('list');
   const [mapModalListingId, setMapModalListingId] = useState<string | null>(null);
+  const [miniMapListingId, setMiniMapListingId] = useState<string | null>(null);
+  const [mapFocusListingId, setMapFocusListingId] = useState<string | null>(null);
 
   // Dynamic catalog listings & live CSV synchronizer state
   const [syncConfig, setSyncConfig] = useState<SyncConfig>(() =>
@@ -487,7 +492,10 @@ export default function App() {
       const initialOverrides = loadListingOverrides();
       const cached = loadCachedSyncedListings();
       if (!cached) {
-        return applyListingOverrides(PROPERTY_LISTINGS, initialOverrides);
+        return applyListingOverrides(
+          PROPERTY_LISTINGS.filter((item) => isValenciaProvinceListing(item)),
+          initialOverrides
+        );
       }
       const bundledUrlById = new Map<string, string>();
       const bundledUrlByFingerprint = new Map<string, string>();
@@ -500,13 +508,15 @@ export default function App() {
           );
         }
       }
-      const withUrls = cached.map((item) => {
-        if (item.listingUrl) return item;
-        const matchedUrl =
-          bundledUrlById.get(item.id) ||
-          bundledUrlByFingerprint.get(buildListingFingerprint(item));
-        return matchedUrl ? { ...item, listingUrl: matchedUrl } : item;
-      });
+      const withUrls = cached
+        .filter((item) => isValenciaProvinceListing(item))
+        .map((item) => {
+          if (item.listingUrl) return item;
+          const matchedUrl =
+            bundledUrlById.get(item.id) ||
+            bundledUrlByFingerprint.get(buildListingFingerprint(item));
+          return matchedUrl ? { ...item, listingUrl: matchedUrl } : item;
+        });
       return applyListingOverrides(withUrls, initialOverrides);
     }
   );
@@ -526,6 +536,14 @@ export default function App() {
         ? catalogListings.find((item) => item.id === mapModalListingId) ?? null
         : null,
     [catalogListings, mapModalListingId]
+  );
+
+  const miniMapListing = useMemo(
+    () =>
+      miniMapListingId
+        ? catalogListings.find((item) => item.id === miniMapListingId) ?? null
+        : null,
+    [catalogListings, miniMapListingId]
   );
 
   // Close map listing modal if user navigates away from buscar view
@@ -596,6 +614,11 @@ export default function App() {
   const showAdminCsvControls =
     effectiveIsAdmin && accountData?.profile.role === 'central';
   const showAddedAtInfo = effectiveIsAdmin;
+  const canViewPremiumFeatures = Boolean(
+    accountData &&
+      (effectiveIsAdmin ||
+        (accountData.profile.plan === 'premium' && !previewAsFreemium))
+  );
   const canAccessCrm = Boolean(
     accountData &&
       !(isClientPreview && accountData.profile.role === 'central') &&
@@ -4801,6 +4824,7 @@ export default function App() {
                 {/* View mode toggle (Lista / Mapa) */}
                 <div
                   role="group"
+                  data-tour="view-mode-toggle"
                   aria-label="Cambiar entre vista de lista y mapa"
                   className="order-2 mx-auto mt-1.5 flex h-10 shrink-0 items-center rounded-lg border border-[#cfd6df] bg-white p-0.5 min-[520px]:order-4 min-[520px]:mx-0 min-[520px]:mt-0 md:h-9"
                 >
@@ -5050,6 +5074,8 @@ export default function App() {
                   listings={visibleListings}
                   priceStats={priceStats}
                   favoriteIds={lists.favorites}
+                  initialFocusListingId={mapFocusListingId}
+                  onClearInitialFocus={() => setMapFocusListingId(null)}
                   onToggleFavorite={handleToggleFavorite}
                   onOpenFullListing={(listing) => setMapModalListingId(listing.id)}
                   onSwitchToList={() => setCatalogDisplayMode('list')}
@@ -5172,6 +5198,14 @@ export default function App() {
                       onVerifyListing={
                         canAccessVerifier ? handleStartQuickVerifyFromCard : undefined
                       }
+                      showStreetNumber={canViewPremiumFeatures}
+                      onOpenListingMap={(targetListing) => setMiniMapListingId(targetListing.id)}
+                      onLockedStreetNumberClick={(targetListing) => {
+                        if (!ensureSignedIn()) return;
+                        setUpgradeTargetListing(targetListing);
+                        setUpgradeReason('contact');
+                        setUpgradeModalOpen(true);
+                      }}
                       onOpenHelp={() => openTourFor('anuncio', false)}
                     />
                   ))}
@@ -5401,34 +5435,68 @@ export default function App() {
 
       {/* Full Listing Modal opened from the Map preview card (z-[45] so action modals z-50 stack above it) */}
       {mapModalListing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Anuncio completo ${formatRastreaReference(mapModalListing)}`}
-          className="fixed inset-0 z-[45] flex items-start justify-center overflow-y-auto bg-[#06143d]/55 p-3 py-4 backdrop-blur-[1px] sm:p-6 sm:py-8"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setMapModalListingId(null);
-            }
+        <MapListingModal
+          listing={mapModalListing}
+          averagePrice={
+            isSaleListing(mapModalListing)
+              ? priceStats.saleAveragePrice
+              : mapModalListing.type === 'Habitación'
+              ? priceStats.roomAveragePrice
+              : priceStats.rentalAveragePrice
+          }
+          sketchImageUrl={sketchMap.get(mapModalListing.id)?.src}
+          sketchFlipped={sketchMap.get(mapModalListing.id)?.flipped}
+          isFavorite={lists.favorites.includes(mapModalListing.id)}
+          isContacted={lists.contacted.includes(mapModalListing.id)}
+          isNoAnswer={noAnswerIds.includes(mapModalListing.id)}
+          isDiscarded={lists.discarded.includes(mapModalListing.id)}
+          isUnavailable={lists.unavailable.includes(mapModalListing.id)}
+          isRejected={rejectedIds.includes(mapModalListing.id)}
+          isRented={lists.rented.includes(mapModalListing.id)}
+          ownerAdsCount={
+            ownerAdCounts.get(normalizePhoneDigits(mapModalListing.phoneFull)) || 1
+          }
+          requiresUpgrade={
+            isFreemiumRestricted &&
+            !unlockedListingIds.includes(mapModalListing.id)
+          }
+          showBuyButton={!accountData || isAdmin || isFreemiumRestricted}
+          isUnlockedIndividually={unlockedListingIds.includes(mapModalListing.id)}
+          isInCart={cartKeySet.has(buildSingleListingCartKey(mapModalListing.id))}
+          singleListingPrice={formatEur(STORE_PRODUCTS.single_listing.price)}
+          canClaimFreeWelcome={
+            canClaimFreeWelcome &&
+            !unlockedListingIds.includes(mapModalListing.id)
+          }
+          showStreetNumber={canViewPremiumFeatures}
+          showAddedAt={showAddedAtInfo}
+          onClose={() => setMapModalListingId(null)}
+          onToggleFavorite={handleToggleFavorite}
+          onToggleCategory={handleToggleCategory}
+          onToggleNoAnswer={handleToggleNoAnswer}
+          onToggleRejected={handleToggleRejected}
+          onReportRented={handleReportRented}
+          onOpenContact={handleOpenContact}
+          onOpenWhatsApp={handleOpenWhatsApp}
+          onOpenPhotos={handleOpenPhotos}
+          onOpenDescription={handleOpenDescription}
+          onScheduleVisit={handleOpenScheduleVisit}
+          onOpenListingMap={(targetListing) => setMiniMapListingId(targetListing.id)}
+          onLockedStreetNumberClick={(targetListing) => {
+            if (!ensureSignedIn()) return;
+            setUpgradeTargetListing(targetListing);
+            setUpgradeReason('contact');
+            setUpgradeModalOpen(true);
           }}
-        >
-          <div className="relative my-auto w-full max-w-4xl">
-            <div className="sticky top-0 z-10 mb-2 flex items-center justify-between rounded-xl border border-white/20 bg-[#06143d] px-3.5 py-2 text-white shadow-lg">
-              <span className="text-xs font-bold tracking-wide">
-                Anuncio seleccionado desde el mapa ·{' '}
-                <span className="font-mono text-[#ffd2cc]">
-                  {formatRastreaReference(mapModalListing)}
-                </span>
-              </span>
-              <button
-                type="button"
-                aria-label="Cerrar anuncio"
-                onClick={() => setMapModalListingId(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+          onAddListingToCart={handleAddListingToCart}
+          onClaimFreeWelcome={handleClaimFreeWelcome}
+          onOpenOffers={() => {
+            setUpgradeTargetListing(mapModalListing);
+            setUpgradeReason('contact');
+            setUpgradeModalOpen(true);
+          }}
+          onOpenHelp={() => openTourFor('anuncio', false)}
+          renderFullCard={() => (
             <ListingCard
               listing={mapModalListing}
               isFavorite={lists.favorites.includes(mapModalListing.id)}
@@ -5519,11 +5587,38 @@ export default function App() {
               onVerifyListing={
                 canAccessVerifier ? handleStartQuickVerifyFromCard : undefined
               }
+              showStreetNumber={canViewPremiumFeatures}
+              onOpenListingMap={(targetListing) => setMiniMapListingId(targetListing.id)}
+              onLockedStreetNumberClick={(targetListing) => {
+                if (!ensureSignedIn()) return;
+                setUpgradeTargetListing(targetListing);
+                setUpgradeReason('contact');
+                setUpgradeModalOpen(true);
+              }}
               onOpenHelp={() => openTourFor('anuncio', false)}
             />
-          </div>
-        </div>
+          )}
+        />
       )}
+
+      {/* Listing Mini-Map Modal ("cajita" opened from Ver mapa next to address) */}
+      <ListingMiniMapModal
+        listing={miniMapListing}
+        showStreetNumber={canViewPremiumFeatures}
+        onClose={() => setMiniMapListingId(null)}
+        onOpenFullMap={(targetListing) => {
+          setMapModalListingId(null);
+          setMapFocusListingId(targetListing.id);
+          setCatalogDisplayMode('map');
+          setCurrentView('buscar');
+        }}
+        onUpgradeClick={() => {
+          if (!ensureSignedIn()) return;
+          if (miniMapListing) setUpgradeTargetListing(miniMapListing);
+          setUpgradeReason('contact');
+          setUpgradeModalOpen(true);
+        }}
+      />
 
       {/* Contact Modal */}
       <ContactModal
@@ -5862,6 +5957,7 @@ export default function App() {
           Boolean(pendingCategoryConfirm) ||
           Boolean(pendingDeferredCancel) ||
           Boolean(mapModalListing) ||
+          Boolean(miniMapListing) ||
           visitModalState.open ||
           tourOpen ||
           proofModalState.open

@@ -133,6 +133,9 @@ interface ListingCardProps {
     listing: PropertyListing,
     meta?: { waBlocked: boolean; alreadyOpenedTabs?: boolean }
   ) => void;
+  showStreetNumber?: boolean;
+  onOpenListingMap?: (listing: PropertyListing) => void;
+  onLockedStreetNumberClick?: (listing: PropertyListing) => void;
   onOpenHelp?: () => void;
 }
 
@@ -294,6 +297,9 @@ export function ListingCard({
   onOpenRentalGuide,
   onLockedGuideClick,
   onVerifyListing,
+  showStreetNumber = false,
+  onOpenListingMap,
+  onLockedStreetNumberClick,
   onOpenHelp,
 }: ListingCardProps) {
   const [showSentMessageModal, setShowSentMessageModal] = useState(false);
@@ -731,21 +737,75 @@ export function ListingCard({
 
           {/* Street address, publication date & RastreaPisos Reference */}
           <div className={`mt-3 space-y-1 text-center text-[13px] sm:text-left ${subtleTextClass}`}>
-            {listing.street && (
-              <p>
-                <button
-                  type="button"
-                  onClick={() => onOpenContact(listing)}
-                  className={`inline-flex items-center justify-center gap-1.5 text-center font-bold transition-colors sm:justify-start sm:text-left ${
-                    isManagedDark
-                      ? 'text-gray-100 hover:text-white'
-                      : 'text-[#5c6f84] hover:text-[#06143d]'
-                  }`}
-                >
-                  <MapPin className={`h-4 w-4 shrink-0 ${mutedTextClass}`} />
-                  <span>{listing.street}</span>
-                </button>
-              </p>
+            {(listing.street || onOpenListingMap) && (
+              <div
+                data-tour="listing-address"
+                className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 sm:justify-start"
+              >
+                {listing.street && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenContact(listing)}
+                    className={`inline-flex items-center justify-center gap-1.5 text-center font-bold transition-colors sm:justify-start sm:text-left ${
+                      isManagedDark
+                        ? 'text-gray-100 hover:text-white'
+                        : 'text-[#5c6f84] hover:text-[#06143d]'
+                    }`}
+                  >
+                    <MapPin
+                      className={`h-4 w-4 shrink-0 ${
+                        isManagedDark ? 'text-[#ff8f80]' : 'text-[#ff4d36]'
+                      }`}
+                    />
+                    <span>
+                      {showStreetNumber && listing.streetNumber
+                        ? `${listing.street}, ${listing.streetNumber}`
+                        : listing.street}
+                    </span>
+                  </button>
+                )}
+                {showStreetNumber && listing.streetNumber && (
+                  <span
+                    className={`inline-flex h-5 items-center rounded-md border px-1.5 text-[10px] font-extrabold tabular-nums ${
+                      isManagedDark
+                        ? 'border-[#34d399]/50 bg-[#0b7a4b]/35 text-[#a7f3d0]'
+                        : 'border-[#86efac] bg-[#ecfdf5] text-[#065f46]'
+                    }`}
+                  >
+                    Portal {listing.streetNumber}
+                  </span>
+                )}
+                {!showStreetNumber && listing.streetNumber && (
+                  <button
+                    type="button"
+                    onClick={() => onLockedStreetNumberClick?.(listing)}
+                    title="Número de portal disponible para usuarios Premium"
+                    className={`inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[10px] font-bold transition-colors ${
+                      isManagedDark
+                        ? 'border-[#fcd34d]/40 bg-[#92400e]/30 text-[#fde68a] hover:bg-[#92400e]/50'
+                        : 'border-[#fde68a] bg-[#fffbeb] text-[#92400e] hover:bg-[#fef3c7]'
+                    }`}
+                  >
+                    <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <span>Nº portal · Premium</span>
+                  </button>
+                )}
+                {onOpenListingMap && (
+                  <button
+                    type="button"
+                    data-tour="listing-map-btn"
+                    onClick={() => onOpenListingMap(listing)}
+                    className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                      isManagedDark
+                        ? 'border-white/35 bg-white/10 text-white hover:bg-white/20'
+                        : 'border-[#ffcdc6] bg-[#fff5f3] text-[#c8321e] hover:bg-[#ffe8e4]'
+                    }`}
+                  >
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Ver mapa</span>
+                  </button>
+                )}
+              </div>
             )}
             <p data-tour="listing-published-date" className="tabular-nums">
               Publicado: {listing.publishedDate} · {formatDaysAgo(effectiveDaysAgo)}

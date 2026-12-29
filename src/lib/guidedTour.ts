@@ -190,15 +190,15 @@ export function getFullTourOrderForRole(role: TourRoleContext): readonly TourId[
 const BASE_TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
   filtros: {
     id: 'filtros',
-    label: 'Filtros',
+    label: 'Filtros y Mapa',
     shortLabel: 'Filtros',
-    description: 'Paso a paso desde Tipo de operación hasta Aplicar, Ocultar y Limpiar.',
+    description: 'Paso a paso desde Tipo de operación (Alquiler/Venta) hasta la vista Mapa.',
   },
   anuncio: {
     id: 'anuncio',
     label: 'Panel Anuncios',
     shortLabel: 'Anuncios',
-    description: 'Referencia, descripción, fotos reales, informe, contacto, estados y agendar.',
+    description: 'Dirección con portal (Premium), Ver mapa, fotos, informe, contacto y estados.',
   },
   agenda: {
     id: 'agenda',
@@ -750,13 +750,14 @@ export function getGuidedTourStepsForId(
             id: 'filtros-operacion',
             tourId: 'filtros',
             badge: '',
-            title: 'Tipo de operación',
+            title: 'Tipo de operación (Alquiler o Venta)',
             summary:
-              'Empieza aquí eligiendo si buscas alquiler de vivienda, habitación u otra operación disponible.',
+              'Empieza aquí eligiendo si buscas vivienda en alquiler, habitación o inmueble en venta.',
             howTo: 'El desplegable se abre automáticamente: marca una o varias opciones y sigue.',
             bullets: [
-              'Puedes combinar varias operaciones a la vez.',
-              'El contador entre paréntesis indica cuántos anuncios hay en cada opción.',
+              'Puedes filtrar por Alquiler, Venta o combinar ambas a la vez.',
+              'El contador entre paréntesis indica cuántos anuncios hay en cada categoría.',
+              'Los rangos de precio y medias se adaptan automáticamente si eliges Venta.',
             ],
             targetSelector: '[data-tour="filter-operation"]',
             ensureView: 'buscar',
@@ -1219,6 +1220,27 @@ export function getGuidedTourStepsForId(
             preferPlacement: 'right',
             autoPlayMs: 3400,
           },
+          {
+            id: 'filtros-vista-mapa',
+            tourId: 'filtros',
+            badge: '',
+            title: 'Cambiar entre Lista y Mapa interactivo',
+            summary:
+              'Alterna entre la lista de tarjetas y el mapa interactivo con el total exacto de resultados filtrados.',
+            howTo: 'El mapa se centra siempre en la localidad con más resultados (ej.: València). Pulsa cada círculo con número para ampliar y dividir la zona.',
+            bullets: [
+              'Zoom alejado = círculos por localidades · Zoom medio = barrios · Zoom cercano = pines con precio.',
+              'Los círculos con la marca azul «V» incluyen inmuebles en Venta.',
+              'Pulsa un precio para abrir la vista previa y después «Ver anuncio completo».',
+            ],
+            targetSelector: '[data-tour="view-mode-toggle"]',
+            ensureView: 'buscar',
+            openMobileFilters: false,
+            ensureCartOpen: false,
+            scrollAlign: 'center',
+            preferPlacement: 'bottom-bar',
+            autoPlayMs: 4400,
+          },
         ],
         'Filtros'
       );
@@ -1237,10 +1259,10 @@ export function getGuidedTourStepsForId(
           id: 'anuncio-tipo',
           tourId: 'anuncio',
           badge: '',
-          title: 'Etiqueta de tipo de inmueble',
+          title: 'Tipo de inmueble y etiqueta Venta / Alquiler',
           summary:
-            'Indica de un vistazo si el anuncio es un Piso, Habitación, Estudio, Apartamento, Ático u otro tipo.',
-          howTo: 'Así identificas al instante si encaja con lo que buscas.',
+            'Indica de un vistazo si el anuncio es un Piso, Habitación, Estudio, Apartamento o Ático, y si está en Venta o Alquiler.',
+          howTo: 'Los inmuebles en venta muestran además la insignia azul «VENTA» y omiten «/ mes» en el precio.',
           bullets: [
             'En RastreaPisos solo se muestran anuncios de particulares.',
           ],
@@ -1483,6 +1505,26 @@ export function getGuidedTourStepsForId(
           scrollAlign: 'center',
           preferPlacement: 'bottom-bar',
           autoPlayMs: 3500,
+        },
+        {
+          id: 'anuncio-direccion-mapa',
+          tourId: 'anuncio',
+          badge: '',
+          title: 'Dirección, portal (Premium) y botón «Ver mapa»',
+          summary:
+            'Aquí ves la calle del inmueble. Si el anuncio incluye número de patio/portal, los usuarios Premium lo ven directamente junto a la dirección.',
+          howTo: 'Pulsa «Ver mapa» al lado de la dirección para abrir una cajita con la ubicación del anuncio sobre el mapa.',
+          bullets: [
+            'Con plan Premium ves el número de portal exacto cuando está disponible.',
+            'Desde la cajita del mapa puedes pulsar «Ver en el mapa» para saltar al mapa general centrado en ese piso.',
+          ],
+          targetSelector: '[data-tour="listing-address"]',
+          ensureView: 'buscar',
+          openMobileFilters: false,
+          ensureCartOpen: false,
+          scrollAlign: 'center',
+          preferPlacement: 'bottom-bar',
+          autoPlayMs: 4200,
         },
         {
           id: 'anuncio-descripcion',

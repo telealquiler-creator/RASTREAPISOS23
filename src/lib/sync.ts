@@ -4,6 +4,7 @@ import { auth, db } from './firebase';
 import {
   buildListingFingerprint,
   deduplicateListings,
+  isValenciaProvinceListing,
   mergeSyncedListings,
   parseRastreaPisosCsv,
 } from './csvParser';
@@ -97,8 +98,9 @@ export function loadCachedSyncedListings(): PropertyListing[] | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return deduplicateListings(parsed as PropertyListing[]).unique.map(
-        (item) => {
+      return deduplicateListings(parsed as PropertyListing[]).unique
+        .filter((item) => isValenciaProvinceListing(item))
+        .map((item) => {
           const zone = splitGluedZoneParts(item.neighborhood, item.city);
           return {
             ...item,
@@ -106,8 +108,7 @@ export function loadCachedSyncedListings(): PropertyListing[] | null {
             city: zone.city,
             description: stripPhonesFromDescription(item.description),
           };
-        }
-      );
+        });
     }
     return null;
   } catch {

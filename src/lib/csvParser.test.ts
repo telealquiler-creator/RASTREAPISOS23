@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectOperation, parseRastreaPisosCsv } from './csvParser';
+import {
+  detectOperation,
+  extractStreetAndNumber,
+  isValenciaProvinceListing,
+  parseRastreaPisosCsv,
+} from './csvParser';
 
 test('detectOperation classifies Venta accurately from explicit column, URL, and title without false positives', () => {
   assert.equal(detectOperation('Venta', 'Piso en Ruzafa', ''), 'Venta');
@@ -58,4 +63,77 @@ test('parseRastreaPisosCsv detects Venta from INMUEBLE text even without an OPER
   assert.equal(listings[0].operation, 'Venta');
   assert.equal(listings[0].type, 'Ático');
   assert.equal(listings[0].price, 320000);
+});
+
+test('extractStreetAndNumber splits glued portal number and areaSqm cleanly', () => {
+  assert.deepEqual(extractStreetAndNumber("calle d'Enric Navarro, 2465 m² 3 hab.", 65), {
+    street: "calle d'Enric Navarro",
+    streetNumber: '24',
+  });
+  assert.deepEqual(extractStreetAndNumber('calle de Yecla, 599 m² 2 hab.', 99), {
+    street: 'calle de Yecla',
+    streetNumber: '5',
+  });
+  assert.deepEqual(extractStreetAndNumber('calle Guillem de Castro, 138110 m² 3 hab.', 110), {
+    street: 'calle Guillem de Castro',
+    streetNumber: '138',
+  });
+  assert.deepEqual(extractStreetAndNumber('calle Colón, 14 80 m² 2 hab.', 80), {
+    street: 'calle Colón',
+    streetNumber: '14',
+  });
+  assert.deepEqual(extractStreetAndNumber('— 80 m² 2 hab.', 80), { street: '' });
+  assert.deepEqual(extractStreetAndNumber('calle Cádiz, 100 m² 3 hab.', 100), {
+    street: 'calle Cádiz',
+  });
+});
+
+test('isValenciaProvinceListing removes Madrid, Vigo, Pontevedra and non-46 postal codes while keeping real Valencia towns', () => {
+  assert.equal(
+    isValenciaProvinceListing({
+      province: 'Madrid',
+      city: 'Collado Villalba',
+      neighborhood: 'Centro',
+      street: 'calle Real',
+    }),
+    false
+  );
+  assert.equal(
+    isValenciaProvinceListing({
+      province: 'Valencia',
+      city: 'Vigo',
+      neighborhood: 'Vigo Centro urbano',
+      street: 'rúa de Aragón',
+      listingUrl: 'https://www.fotocasa.es/es/alquiler/vivienda/vigo/123/d',
+    }),
+    false
+  );
+  assert.equal(
+    isValenciaProvinceListing({
+      province: 'Valencia',
+      city: 'Pontevedra',
+      neighborhood: 'Centro',
+      street: 'calle Echegaray',
+      listingUrl: 'https://www.pisos.com/alquilar/piso-centro_echegaray36002-945856_109800/',
+    }),
+    false
+  );
+  assert.equal(
+    isValenciaProvinceListing({
+      province: 'Valencia',
+      city: 'Villanueva de Castellon',
+      neighborhood: 'Villanueva de Castellon',
+      street: 'avenida de Madrid',
+    }),
+    true
+  );
+  assert.equal(
+    isValenciaProvinceListing({
+      province: 'Valencia',
+      city: 'València',
+      neighborhood: 'Ruzafa',
+      street: 'calle de Alicante',
+    }),
+    true
+  );
 });

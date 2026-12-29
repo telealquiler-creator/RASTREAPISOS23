@@ -27,7 +27,7 @@ import {
   MapBounds,
   clusterMapPoints,
   computeBounds,
-  computeFocusedInitialBounds,
+  getDominantLocalityCenter,
   getTopLocalitiesForMap,
   resolveListingsForMap,
 } from '../lib/listingMap';
@@ -36,6 +36,8 @@ interface ListingsMapViewProps {
   listings: PropertyListing[];
   priceStats: CategoryPriceStats;
   favoriteIds: string[];
+  initialFocusListingId?: string | null;
+  onClearInitialFocus?: () => void;
   onToggleFavorite: (id: string) => void;
   onOpenFullListing: (listing: PropertyListing) => void;
   onSwitchToList: () => void;
@@ -64,6 +66,8 @@ export function ListingsMapView({
   listings,
   priceStats,
   favoriteIds,
+  initialFocusListingId = null,
+  onClearInitialFocus,
   onToggleFavorite,
   onOpenFullListing,
   onSwitchToList,
@@ -226,10 +230,25 @@ export function ListingsMapView({
     };
   }, [resolvedPoints]);
 
-  // Refit map when the filtered dataset materially changes (e.g., user filters by province/city)
+  // Focus on a specific listing requested from a ListingCard "Ver mapa" action
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || resolvedPoints.length === 0) return;
+    if (!map || !initialFocusListingId) return;
+    const match = resolvedPoints.find((p) => p.listing.id === initialFocusListingId);
+    if (!match) return;
+    map.setView([match.lat, match.lng], 17, { animate: false });
+    setCurrentZoom(17);
+    setSelectedListingId(match.listing.id);
+    setSelectedClusterNote(null);
+    setActiveLocalityCity(null);
+    lastFitSignatureRef.current = `${resolvedPoints.length}:${resolvedPoints[0]?.listing.id || ''}:${resolvedPoints[resolvedPoints.length - 1]?.listing.id || ''}`;
+    onClearInitialFocus?.();
+  }, [initialFocusListingId, resolvedPoints, onClearInitialFocus]);
+
+  // Refit map when the filtered dataset materially changes (centered directly on the locality with the MOST results)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || resolvedPoints.length === 0 || initialFocusListingId) return;
 
     const first = resolvedPoints[0].listing.id;
     const last = resolvedPoints[resolvedPoints.length - 1].listing.id;
@@ -237,24 +256,22 @@ export function ListingsMapView({
     if (lastFitSignatureRef.current === signature) return;
     lastFitSignatureRef.current = signature;
 
-    const focused = computeFocusedInitialBounds(resolvedPoints);
-    if (!focused) return;
+    const dominant = getDominantLocalityCenter(resolvedPoints);
+    if (!dominant) return;
 
-    const isSingle =
-      Math.abs(focused.north - focused.south) < 0.0005 &&
-      Math.abs(focused.east - focused.west) < 0.0005;
-    if (isSingle) {
-      map.setView([focused.north, focused.east], 15, { animate: false });
+    if (resolvedPoints.length === 1) {
+      map.setView([dominant.lat, dominant.lng], 16, { animate: false });
     } else {
-      map.fitBounds(
-        L.latLngBounds([focused.south, focused.west], [focused.north, focused.east]),
-        { padding: [46, 46], maxZoom: 14, animate: false }
-      );
+      const targetZoom = dominant.count >= 50 ? 11 : dominant.count >= 10 ? 12 : 13;
+      map.setView([dominant.lat, dominant.lng], targetZoom, { animate: false });
     }
     setCurrentZoom(Math.round(map.getZoom()));
-    setActiveLocalityCity(null);
-    setSelectedClusterNote(null);
-  }, [resolvedPoints]);
+    setActiveLocalityCity(dominant.city);
+    setSelectedClusterNote({
+      label: dominant.city,
+      count: dominant.count,
+    });
+  }, [resolvedPoints, initialFocusListingId]);
 
   // Render cluster circles & price pins cleanly into the LayerGroup
   useEffect(() => {
@@ -381,12 +398,27 @@ export function ListingsMapView({
   }, [nodes, selectedListingId, currentZoom]);
 
   const handleResetView = () => {
-    const focused = computeFocusedInitialBounds(resolvedPoints);
-    if (focused) {
-      flyToBoundsSafe(focused, 14);
+    const map = mapRef.current;
+    const dominant = getDominantLocalityCenter(resolvedPoints);
+    if (map && dominant) {
+      const targetZoom =
+        resolvedPoints.length === 1
+          ? 16
+          : dominant.count >= 50
+          ? 11
+          : dominant.count >= 10
+          ? 12
+          : 13;
+      map.flyTo([dominant.lat, dominant.lng], targetZoom, { duration: 0.45 });
+      setActiveLocalityCity(dominant.city);
+      setSelectedClusterNote({
+        label: dominant.city,
+        count: dominant.count,
+      });
+    } else {
+      setActiveLocalityCity(null);
+      setSelectedClusterNote(null);
     }
-    setActiveLocalityCity(null);
-    setSelectedClusterNote(null);
     setSelectedListingId(null);
   };
 

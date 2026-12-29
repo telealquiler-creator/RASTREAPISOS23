@@ -734,3 +734,54 @@ export function getTopLocalitiesForMap(
   }
   return result.sort((a, b) => b.count - a.count).slice(0, limit);
 }
+
+export interface DominantLocalityCenter {
+  city: string;
+  count: number;
+  lat: number;
+  lng: number;
+  bounds: MapBounds;
+}
+
+/**
+ * Finds the locality with the highest number of listings (e.g., València ciudad)
+ * and computes its exact geographic centroid so the map centers straight on it.
+ */
+export function getDominantLocalityCenter(
+  points: ReadonlyArray<ResolvedListingPoint>
+): DominantLocalityCenter | null {
+  if (points.length === 0) return null;
+  const byCity = new Map<string, ResolvedListingPoint[]>();
+  for (const p of points) {
+    const city = (p.listing.city || '').trim() || 'Desconocida';
+    const arr = byCity.get(city);
+    if (arr) arr.push(p);
+    else byCity.set(city, [p]);
+  }
+  let topCity = '';
+  let topItems: ResolvedListingPoint[] = [];
+  for (const [city, items] of byCity.entries()) {
+    if (items.length > topItems.length) {
+      topCity = city;
+      topItems = items;
+    }
+  }
+  if (topItems.length === 0) return null;
+  const bounds = computeBounds(topItems);
+  if (!bounds) return null;
+
+  let sumLat = 0;
+  let sumLng = 0;
+  for (const p of topItems) {
+    sumLat += p.lat;
+    sumLng += p.lng;
+  }
+  return {
+    city: topCity,
+    count: topItems.length,
+    lat: sumLat / topItems.length,
+    lng: sumLng / topItems.length,
+    bounds,
+  };
+}
+

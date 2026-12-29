@@ -60,6 +60,7 @@ export interface PropertyListing {
   phoneFull: string;
   secondaryPhone?: string;
   street: string;
+  streetNumber?: string;
   advertiserName: string;
   description: string;
   listingUrl?: string;
